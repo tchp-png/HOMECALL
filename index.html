@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a2f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>HomeCall</title>
+<style>
+  :root { --bg:#1d2a2f; --fg:#f3efe6; --muted:#9db0b5; --line:#33454b; }
+  * { box-sizing:border-box; margin:0; }
+  html,body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font:17px/1.4 "Trebuchet MS",Verdana,sans-serif;
+         display:flex; flex-direction:column; padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 12px); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:16px 4px 12px; }
+  h1 { font-size:1.4rem; letter-spacing:.02em; }
+  header button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:10px; padding:8px 12px; font:inherit; font-size:.9rem; }
+  main { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:14px; align-content:stretch; }
+  .big { border:0; border-radius:26px; color:#fff; font:700 1.6rem/1.1 "Trebuchet MS",Verdana,sans-serif;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:16px; min-height:120px;
+         transition:transform .12s; }
+  .big small { font:400 .85rem/1.2 "Trebuchet MS",Verdana,sans-serif; opacity:.85; }
+  .big:active { transform:scale(.96); }
+  .table { background:#2f8f5b; } .voir { background:#2c6fb0; }
+  .urgent { background:#c9372c; } .pause { background:#b8821f; }
+  .big:focus-visible, header button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+  #status { text-align:center; min-height:2.6em; padding-top:14px; color:var(--muted); }
+  #status.ok { color:#7fd3a0; } #status.err { color:#ff9a8f; }
+  dialog { background:#243338; color:var(--fg); border:1px solid var(--line); border-radius:20px; padding:22px; width:min(92vw,420px); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  label { display:block; margin:12px 0 6px; font-size:.95rem; }
+  input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#1d2a2f; color:var(--fg); font:inherit; }
+  .hint { color:var(--muted); font-size:.85rem; margin-top:6px; }
+  .row { display:flex; gap:10px; margin-top:18px; }
+  .row button { flex:1; padding:12px; border-radius:12px; border:1px solid var(--line); background:#2c6fb0; color:#fff; font:inherit; }
+  .row .sec { background:none; color:var(--muted); }
+  @media (prefers-reduced-motion:reduce){ .big{transition:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>HomeCall</h1>
+  <button id="openSettings" type="button">Réglages</button>
+</header>
+
+<main>
+  <button class="big table"  data-msg="À table !"   data-title="🍽️ À table !" data-prio="4" data-tags="fork_and_knife">À table !<small>Le repas est prêt</small></button>
+  <button class="big voir"   data-msg="Viens voir"  data-title="👋 Viens voir" data-prio="3" data-tags="wave">Viens voir<small>On veut te parler</small></button>
+  <button class="big urgent" data-msg="Urgent"      data-title="🚨 URGENT"     data-prio="5" data-tags="rotating_light">Urgent<small>Besoin de toi vite</small></button>
+  <button class="big pause"  data-msg="Pause"       data-title="☕ Pause"      data-prio="3" data-tags="coffee">Pause<small>On fait une pause ?</small></button>
+</main>
+<p id="status" role="status" aria-live="polite"></p>
+
+<dialog id="settings">
+  <h2>Réglages</h2>
+  <label for="topic">Nom du canal</label>
+  <input id="topic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ex. famille-dupont-7f3k9x">
+  <p class="hint">Le même nom que dans le récepteur Windows. Choisissez un nom long et difficile à deviner : toute personne qui le connaît peut vous envoyer des messages.</p>
+  <label for="who">Votre prénom (facultatif)</label>
+  <input id="who" autocomplete="off" placeholder="ex. Léa">
+  <div class="row">
+    <button class="sec" id="cancel" type="button">Annuler</button>
+    <button id="save" type="button">Enregistrer</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const status = $('#status'), dlg = $('#settings');
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+};
+let topic = store.get('hc_topic'), who = store.get('hc_who');
+
+function say(text, cls){ status.textContent = text; status.className = cls || ''; }
+
+function openSettings(){ $('#topic').value = topic; $('#who').value = who; dlg.showModal(); }
+$('#openSettings').onclick = openSettings;
+$('#cancel').onclick = () => dlg.close();
+$('#save').onclick = () => {
+  topic = $('#topic').value.trim().replace(/[^A-Za-z0-9_-]/g,'');
+  who = $('#who').value.trim();
+  store.set('hc_topic', topic); store.set('hc_who', who);
+  dlg.close();
+  say(topic ? 'Réglages enregistrés.' : 'Indiquez un nom de canal.', topic ? 'ok' : 'err');
+};
+
+document.querySelectorAll('.big').forEach(btn => btn.onclick = async () => {
+  if (!topic) { openSettings(); return; }
+  const message = btn.dataset.msg + (who ? ' — ' + who : '');
+  say('Envoi…');
+  try {
+    const r = await fetch('https://ntfy.sh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic, message,
+        title: btn.dataset.title,
+        priority: Number(btn.dataset.prio),
+        tags: [btn.dataset.tags]
+      })
+    });
+    if (!r.ok) throw new Error(r.status);
+    if (navigator.vibrate) navigator.vibrate(60);
+    say('« ' + btn.dataset.msg + ' » envoyé.', 'ok');
+  } catch (e) {
+    say("Échec de l'envoi. Vérifiez la connexion Internet puis réessayez.", 'err');
+  }
+});
+
+if (!topic) openSettings();
+</script>
+</body>
+</html>
